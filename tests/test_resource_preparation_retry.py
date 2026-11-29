@@ -8,6 +8,25 @@ from pipeline._legacy_loader import STAGE2_ROOT, load_file, implementation_paths
 
 
 class ResourcePreparationPolicyTests(unittest.TestCase):
+    def test_file_resource_recipe_normalizes_generated_file_child_path(self):
+        from pipeline.stage2_construction.contracts.resource_contract import prepare
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); output = root/'common_task/environment/input/data/reads.txt'
+            output.parent.mkdir(parents=True)
+            item = {'id': 'reads', 'role': 'input', 'origin': 'analytical',
+                    'visibility': 'public', 'availability': 'runtime_download',
+                    'identity': 'file control', 'version': '1',
+                    'package_path': 'common_task/environment/input/data/reads.txt',
+                    'content': {'format': 'text'},
+                    'prepare': {'command': [sys.executable, '-c',
+                        'from pathlib import Path; Path("{output}/reads.txt").write_text("ok")'],
+                        'validate': [sys.executable, '-c',
+                        'from pathlib import Path; assert Path("{output}/reads.txt").read_text()=="ok"'],
+                        'access': 'local control', 'timeout_sec': 30}}
+            proof = prepare(root, {'data': {'sources': [item]}})
+            self.assertEqual(output.read_text(), 'ok')
+            self.assertEqual(proof[0]['path'], item['package_path'])
+
     def test_bundled_formal_schema_mismatch_is_rejected_during_construction(self):
         from pipeline.stage2_construction.contracts.resource_contract import source_errors
         with tempfile.TemporaryDirectory() as tmp:

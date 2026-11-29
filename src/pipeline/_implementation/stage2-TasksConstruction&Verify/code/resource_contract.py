@@ -657,6 +657,13 @@ def prepare(package, spec, selected=None):
             def execute(phase):
                 command = list(recipe[phase])
                 for key, value in replacements.items(): command = [v.replace(key, value) for v in command]
+                # Scalar resources are addressed by their file path. Normalize
+                # generated recipes that append the same basename to {output}
+                # (file.txt/file.txt); directory resources keep subpaths.
+                if item.get('content', {}).get('format') != 'directory':
+                    output_text = str(output.resolve())
+                    child = output_text.rstrip('/') + '/' + output.name
+                    command = [value.replace(child, output_text) for value in command]
                 subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
             if item['availability'] == 'bundled':
                 execute('validate')

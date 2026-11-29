@@ -28,3 +28,18 @@ four concurrent Stage2 constructors, one serial external Q/D grading stream,
 and serial Stage3 Solver execution for construction-ready packages. Main is not
 promoted without complete comparable Q/D/T evidence.
 
+
+## Iteration 012 preparation
+
+The next general repair addresses the remaining Stage3 evidence. Scalar
+resource recipes are now path-normalized when a generated command embeds the
+invalid `file/file` child form; directory recipes retain nested paths. The
+current Chinese and English Solver guidance hashes are regenerated into the
+committed mapping, and a regression test binds both hashes to the checked-in
+assets. Full deterministic tests pass.
+
+A CrossDock resource in Iteration 011 still returned HTTP 404 from both declared
+public endpoints. The pipeline keeps this as an execution resource failure with
+its download log and does not substitute another dataset. The new iteration
+will measure whether the path and guidance fixes eliminate the corresponding
+classes on a fresh random sample.

@@ -20,6 +20,15 @@ class PromptContractTests(unittest.TestCase):
                      'pipeline_tools/preflight.py', 'pipeline_tools/scoring_smoke.py'):
             self.assertIn(name, text)
 
+    def test_solver_guidance_asset_mapping_matches_current_prompts(self):
+        import hashlib
+        import json
+        assets = ROOT / 'src/pipeline/_implementation/stage3-TasksRun&Verify/assets'
+        control = ROOT / 'src/pipeline/_implementation/stage3-TasksRun&Verify/prompt/03_solver_instruction.md'
+        binding = json.loads((assets / 'solver_guidance.mapping.json').read_text(encoding='utf-8'))
+        self.assertEqual(binding['control_sha256'], hashlib.sha256(control.read_bytes()).hexdigest())
+        self.assertEqual(binding['execution_sha256'], hashlib.sha256((assets / 'solver_guidance.en.md').read_bytes()).hexdigest())
+
     def test_solver_prompt_keeps_container_boundary(self):
         text = (PROMPTS / 'stage3/03_solver_instruction.md').read_text(encoding='utf-8')
         self.assertIn('/task/problem/', text)
