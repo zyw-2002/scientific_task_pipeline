@@ -27,6 +27,53 @@ class ResourcePreparationPolicyTests(unittest.TestCase):
             self.assertEqual(output.read_text(), 'ok')
             self.assertEqual(proof[0]['path'], item['package_path'])
 
+    def test_inline_validator_syntax_is_repairable_without_materializing_data(self):
+        from pipeline.stage2_construction.contracts.resource_contract import source_errors
+        with tempfile.TemporaryDirectory() as tmp:
+            item = {'id': 'value', 'role': 'input', 'origin': 'analytical', 'visibility': 'public',
+                    'availability': 'runtime_download', 'identity': 'syntax control', 'version': '1',
+                    'package_path': 'common_task/environment/input/data/value.txt', 'content': {'format': 'text'},
+                    'prepare': {'command': [sys.executable, '-c', 'raise RuntimeError("must not execute")'],
+                                'validate': [sys.executable, '-c', 'assert 1 === 1'],
+                                'access': 'local test', 'timeout_sec': 5}}
+            errors = source_errors(Path(tmp), {'scope_contract_version': 3, 'data': {'sources': [item]}}, construction_only=True)
+            self.assertTrue(any('Python syntax error' in x for x in errors), errors)
+            self.assertFalse((Path(tmp) / item['package_path']).exists())
+
+    def test_resource_directory_and_dependency_placeholders_bind_actual_files(self):
+        from pipeline.stage2_construction.contracts.resource_contract import prepare
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = {'id': 'first', 'role': 'input', 'origin': 'analytical', 'visibility': 'public',
+                 'availability': 'runtime_download', 'identity': 'first', 'version': '1',
+                 'package_path': 'common_task/environment/input/data/first.txt', 'content': {'format': 'text'},
+                 'prepare': {'command': [sys.executable, '-c', 'from pathlib import Path; Path("{output}").write_text("real")'],
+                             'validate': [sys.executable, '-c', 'from pathlib import Path; assert Path("{output}").read_text()=="real"'],
+                             'access': 'local test', 'timeout_sec': 5}}
+            b = {**a, 'id': 'derived', 'role': 'reference', 'visibility': 'private',
+                 'package_path': 'common_task/evaluation/private/derived.txt',
+                 'prepare': {'inputs': ['first'], 'command': [sys.executable, '-c',
+                    'from pathlib import Path; Path("{output_dir}/derived.txt").write_text(Path("{input:first}").read_text())'],
+                    'validate': [sys.executable, '-c', 'from pathlib import Path; assert Path("{output}").read_text()=="real"'],
+                    'access': 'local test', 'timeout_sec': 5}}
+            proof = prepare(root, {'data': {'sources': [a, b]}})
+            self.assertEqual([x['id'] for x in proof], ['first', 'derived'])
+            self.assertEqual((root / b['package_path']).read_text(), 'real')
+
+    def test_failed_recipe_is_not_retried_with_guessed_paths(self):
+        from pipeline.stage2_construction.contracts.resource_contract import prepare
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            counter = root / 'counter'
+            item = {'id': 'value', 'role': 'input', 'origin': 'analytical', 'visibility': 'public',
+                    'availability': 'runtime_download', 'identity': 'retry control', 'version': '1',
+                    'package_path': 'common_task/environment/input/data/value.txt', 'content': {'format': 'text'},
+                    'prepare': {'command': [sys.executable, '-c',
+                       'from pathlib import Path; p=Path("{package}/counter"); p.write_text(p.read_text()+"x" if p.exists() else "x"); raise SystemExit(7)', '{output}'],
+                       'validate': [sys.executable, '-c', 'pass'], 'access': 'local test', 'timeout_sec': 5}}
+            with self.assertRaises(Exception): prepare(root, {'data': {'sources': [item]}})
+            self.assertEqual(counter.read_text(), 'x')
+
     def test_bundled_formal_schema_mismatch_is_rejected_during_construction(self):
         from pipeline.stage2_construction.contracts.resource_contract import source_errors
         with tempfile.TemporaryDirectory() as tmp:

@@ -155,3 +155,17 @@ formal references from the bound context and keep their failures distinct.
 `scientific_handoff` defaults to the actual capture/evaluator/evidence smoke
 runner when omitted. Do not invent a CLI for `metric_adapter.measure()`;
 custom handoff commands must exercise the real scoring transport.
+
+
+Resource preparation ABI: `{output}` is the exact declared resource path (a file
+for file resources, a directory for directory resources). `{output_dir}` is its
+parent directory; use it only when the script explicitly accepts a directory.
+Declare `prepare.inputs` dependencies and refer to them as `{input:resource_id}`;
+never locate an unrelated input underneath an output file. Supply validators
+with their actual file argument. Test script argv/`--help`, inline Python syntax,
+and generator/validator behavior on small private fixtures in the execution image.
+Do not run full downloads during construction. Avoid unsupported CLI flags and
+commands that merely wait for Solver-produced weights before Solver starts;
+Solver outputs belong to deliverables, not required pre-run input resources.
+Failures are evidence for repair; do not replace the scientific data, reduce
+coverage, or silently rewrite failed recipes to use another source.

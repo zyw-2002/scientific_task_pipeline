@@ -137,6 +137,20 @@ def source_errors(package, spec, *, preparing=False, construction_only=False):
                 errors.append(f'{rid}: explain access/download/preprovided prerequisites')
             if type(prep.get('timeout_sec')) is not int or prep.get('timeout_sec', 0) <= 0:
                 errors.append(f'{rid}: preparation needs a positive timeout_sec')
+        # Syntax checking does not download, import, or execute scientific code.
+        # Invalid Python snippets are repairable construction defects even when
+        # formal resources themselves remain deferred to Stage3.
+        for phase in ('command', 'validate'):
+            command = prep.get(phase)
+            if argv(command) and re.fullmatch(r'python(?:[0-9]+(?:\.[0-9]+)*)?', Path(command[0]).name):
+                if '-c' in command:
+                    index = command.index('-c') + 1
+                    if index >= len(command):
+                        errors.append(f'{rid}: prepare.{phase} python -c needs code')
+                    else:
+                        try: ast.parse(command[index])
+                        except SyntaxError as exc:
+                            errors.append(f'{rid}: prepare.{phase} Python syntax error at line {exc.lineno}: {exc.msg}')
         schema = item.get('content', {})
         if 'files_sha256' in item and (not isinstance(schema, dict) or schema.get('format') != 'directory'
                                        or not file_manifest_valid(item['files_sha256'])):
@@ -653,39 +667,20 @@ def prepare(package, spec, selected=None):
         if recipe:
             output.parent.mkdir(parents=True, exist_ok=True)
             replacements = {'{package}': str(Path(package).resolve()), '{output}': str(output.resolve()),
+                            '{output_dir}': str(output.parent.resolve()),
                             '{execution}': str((Path(package) / 'execution.json').resolve()), '{resource_id}': rid}
+            for dep in recipe.get('inputs', []):
+                replacements['{input:' + dep + '}'] = str((Path(package) / sources[dep]['package_path']).resolve())
             def execute(phase):
                 command = list(recipe[phase])
                 for key, value in replacements.items(): command = [v.replace(key, value) for v in command]
-                # Scalar resources are addressed by their file path. Normalize
-                # generated recipes that append the same basename to {output}
-                # (file.txt/file.txt); directory resources keep subpaths.
-                scalar = item.get('content', {}).get('format') != 'directory'
-                output_text = str(output.resolve())
-                if scalar:
-                    # A scalar recipe may be authored for either ABI: some
-                    # scripts receive the complete file path, while others
-                    # receive a data directory and create basename beneath it.
-                    # Keep the declared file as the canonical identity and
-                    # reconcile the directory form only when the command
-                    # explicitly creates that child.
+                # Compatibility for the unambiguous scalar file/file typo only.
+                # Do not guess a different parent on arbitrary command failure.
+                if item.get('content', {}).get('format') != 'directory':
+                    output_text = str(output.resolve())
                     child = output_text.rstrip('/') + '/' + output.name
                     command = [value.replace(child, output_text) for value in command]
-                try:
-                    subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
-                except subprocess.CalledProcessError:
-                    if not scalar or phase != 'command':
-                        raise
-                    parent_text = str(output.parent.resolve())
-                    fallback = [value.replace(output_text, parent_text) for value in command]
-                    if fallback == command:
-                        raise
-                    subprocess.run(fallback, cwd=package, check=True, timeout=recipe['timeout_sec'])
-                    produced = output.parent / output.name
-                    if produced.exists() and produced != output:
-                        if output.exists() and output.is_dir():
-                            raise ValueError(f'scalar resource output is a directory: {output}')
-                        produced.replace(output)
+                subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
             if item['availability'] == 'bundled':
                 execute('validate')
             elif not (item.get('sha256') or item.get('files_sha256')):

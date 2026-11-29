@@ -129,3 +129,17 @@ then run `review_bindings.py --reviewed` and the final preflight. If any task
 file changes afterward, repeat the affected review/control and binding steps;
 never mark a stale report complete. Do not declare complete while any actual
 scientific finding or required construction check remains unresolved.
+
+
+Resource preparation ABI: `{output}` is the exact declared resource path (a file
+for file resources, a directory for directory resources). `{output_dir}` is its
+parent directory; use it only when the script explicitly accepts a directory.
+Declare `prepare.inputs` dependencies and refer to them as `{input:resource_id}`;
+never locate an unrelated input underneath an output file. Supply validators
+with their actual file argument. Test script argv/`--help`, inline Python syntax,
+and generator/validator behavior on small private fixtures in the execution image.
+Do not run full downloads during construction. Avoid unsupported CLI flags and
+commands that merely wait for Solver-produced weights before Solver starts;
+Solver outputs belong to deliverables, not required pre-run input resources.
+Failures are evidence for repair; do not replace the scientific data, reduce
+coverage, or silently rewrite failed recipes to use another source.

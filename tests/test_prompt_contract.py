@@ -29,6 +29,17 @@ class PromptContractTests(unittest.TestCase):
         self.assertEqual(binding['control_sha256'], hashlib.sha256(control.read_bytes()).hexdigest())
         self.assertEqual(binding['execution_sha256'], hashlib.sha256((assets / 'solver_guidance.en.md').read_bytes()).hexdigest())
 
+    def test_project_guidance_binding_used_by_default_cli_matches(self):
+        import hashlib
+        import json
+        assets = ROOT / 'src/pipeline/_implementation/stage3-TasksRun&Verify/assets'
+        public = PROMPTS / 'stage3'
+        binding = json.loads((public / 'solver_guidance.mapping.json').read_text())
+        self.assertEqual(binding['control_sha256'], hashlib.sha256((public / '03_solver_instruction.md').read_bytes()).hexdigest())
+        self.assertEqual(binding['execution_sha256'], hashlib.sha256((public / 'solver_guidance.en.md').read_bytes()).hexdigest())
+        for name in ('solver_guidance.en.md', 'solver_guidance.mapping.json'):
+            self.assertEqual((public / name).read_bytes(), (assets / name).read_bytes())
+
     def test_solver_prompt_keeps_container_boundary(self):
         text = (PROMPTS / 'stage3/03_solver_instruction.md').read_text(encoding='utf-8')
         self.assertIn('/task/problem/', text)

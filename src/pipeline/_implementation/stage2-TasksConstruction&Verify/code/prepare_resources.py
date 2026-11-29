@@ -135,7 +135,14 @@ def prepare_package(package, output, *, image, network='none', timeout=3600,
                '--mount', f'type=bind,source={evaluation},target=/task/evaluation',
                '--mount', f'type=bind,source={output},target=/preparation',
                '--mount', f'type=bind,source={helper},target=/pipeline/resource_contract.py,readonly',
-               '--env', 'DATA_DIR=/task/problem/data']
+               '--env', 'DATA_DIR=/task/problem/data',
+               # Non-root users in the existing image may resolve HOME to '/'.
+               # Library imports (CuPy, Matplotlib, Hugging Face) need writable
+               # caches even before any scientific computation starts.
+               '--env', 'HOME=/tmp', '--env', 'XDG_CACHE_HOME=/tmp/.cache',
+               '--env', 'CUPY_CACHE_DIR=/tmp/.cache/cupy',
+               '--env', 'MPLCONFIGDIR=/tmp/.cache/matplotlib',
+               '--env', 'HF_HOME=/tmp/.cache/huggingface']
     for alias, source, target in mounts:
         command.extend(['--mount', f'type=bind,source={source},target={target},readonly'])
     if transport is not None:
@@ -180,6 +187,9 @@ def prepare_package(package, output, *, image, network='none', timeout=3600,
                        changed_resources=sorted(changed), resources=rows, resources_sha256=sha256_file(proof_path))
     except Exception as exc:
         receipt['error'] = str(exc)
+        log_path = output / 'prepare.log'
+        if log_path.is_file():
+            receipt['diagnostic_log'] = {'path': str(log_path), 'sha256': sha256_file(log_path)}
     finally:
         # Only this command's named container; never restart or prune Docker.
         try:

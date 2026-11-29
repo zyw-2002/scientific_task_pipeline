@@ -44,3 +44,17 @@ class PreparationContainerIntegrationTests(unittest.TestCase):
             self.assertEqual({r['id'] for r in result['resources']}, {'input', 'reference'})
             self.assertEqual(result['preparation_paths']['DATA_DIR'], '/task/problem/data')
 
+    def test_scientific_import_cache_is_writable_in_reused_image(self):
+        import subprocess
+        image = os.environ['PIPELINE_TEST_PREPARATION_IMAGE']
+        result = subprocess.run(['docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}',
+            '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+            '--tmpfs', '/tmp:rw,nosuid,nodev', '--env', 'HOME=/tmp', '--env', 'XDG_CACHE_HOME=/tmp/.cache',
+            '--env', 'CUPY_CACHE_DIR=/tmp/.cache/cupy', '--entrypoint', 'python', image, '-c',
+            'import cupy, os; from pathlib import Path; p=Path(os.environ["CUPY_CACHE_DIR"]); '
+            'p.mkdir(parents=True, exist_ok=True); (p/"write-check").write_text("ok"); '
+            'assert p.is_relative_to(Path("/tmp")), p; print(p)'],
+            capture_output=True, text=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
