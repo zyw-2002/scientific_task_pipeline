@@ -50,3 +50,15 @@ run separately against `orginalbench:trajectory-qwen0251-v1`: actual disposable
 public/private preparation and real CuPy import with writable temporary cache.
 The actual Stage3 CLI also passed the unscored S011 preparation dry-run. No
 scientific score or T0 was assigned from these infrastructure checks.
+
+
+## Launch
+
+At **2026-11-29 20:27:48 Asia/Shanghai** the supervisor started from frozen code
+commit `0773b9f160052c3896da5628256974435d0eec2b` (initial PID 838468).
+The first four Stage2 workers are S094, S063, S002 and S011; all reached
+`construct_worker/start`. The code snapshot, source archive hash, selection hash,
+runner hash and concurrency are saved in `iteration-013/recovery-plan.json`.
+S046 remains a source-unavailable member of the frozen ten. No iteration-013
+Q/D/T scores are available at launch. The supervisor will grade the cohort and
+run Stage3 on accepted packages; it does not promote main automatically.

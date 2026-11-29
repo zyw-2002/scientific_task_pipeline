@@ -56,5 +56,3 @@ class PreparationContainerIntegrationTests(unittest.TestCase):
             'assert p.is_relative_to(Path("/tmp")), p; print(p)'],
             capture_output=True, text=True, timeout=90)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-
