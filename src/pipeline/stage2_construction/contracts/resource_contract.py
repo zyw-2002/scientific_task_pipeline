@@ -657,14 +657,34 @@ def prepare(package, spec, selected=None):
             def execute(phase):
                 command = list(recipe[phase])
                 for key, value in replacements.items(): command = [v.replace(key, value) for v in command]
-                # Scalar resources are addressed by their file path. Normalize
-                # generated recipes that append the same basename to {output}
-                # (file.txt/file.txt); directory resources keep subpaths.
-                if item.get('content', {}).get('format') != 'directory':
-                    output_text = str(output.resolve())
+                # A scalar resource is addressed by its file path. Some
+                # generated recipes append the basename to ``{output}``,
+                # producing ``file.txt/file.txt`` and failing before the
+                # acquisition code runs. Normalize only this impossible
+                # file-child form; directory resources retain subpaths.
+                scalar = item.get('content', {}).get('format') != 'directory'
+                output_text = str(output.resolve())
+                if scalar:
+                    # A scalar recipe may receive either a complete file path
+                    # or a data directory. Preserve the declared file as the
+                    # canonical identity and reconcile the directory ABI.
                     child = output_text.rstrip('/') + '/' + output.name
                     command = [value.replace(child, output_text) for value in command]
-                subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                try:
+                    subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                except subprocess.CalledProcessError:
+                    if not scalar or phase != 'command':
+                        raise
+                    parent_text = str(output.parent.resolve())
+                    fallback = [value.replace(output_text, parent_text) for value in command]
+                    if fallback == command:
+                        raise
+                    subprocess.run(fallback, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                    produced = output.parent / output.name
+                    if produced.exists() and produced != output:
+                        if output.exists() and output.is_dir():
+                            raise ValueError(f'scalar resource output is a directory: {output}')
+                        produced.replace(output)
             if item['availability'] == 'bundled':
                 execute('validate')
             elif not (item.get('sha256') or item.get('files_sha256')):

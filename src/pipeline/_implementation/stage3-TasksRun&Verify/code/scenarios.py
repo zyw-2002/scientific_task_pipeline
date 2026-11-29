@@ -289,7 +289,12 @@ def prepare_effective_task(*, package: Path, output: Path, spec: dict, layout: d
     if '<!-- SOLVER_GUIDANCE_EN_ASSET -->' in advice:
         # Never silently discard edits to the Chinese control prompt. Both
         # reviewed texts are bound, and both are archived outside Solver mounts.
-        assets = Path(__file__).resolve().parents[1] / 'assets'
+        # Resolve the binding next to the configured public prompt first.
+        # This prevents the project-level prompt and a stale implementation
+        # asset from silently forming a mixed guidance pair.
+        assets = advice_path.parent / 'assets'
+        if not (assets / 'solver_guidance.mapping.json').is_file():
+            assets = Path(__file__).resolve().parents[1] / 'assets'
         if (advice_path.parent / 'solver_guidance.mapping.json').is_file():
             assets = advice_path.parent
         binding = read_json(assets / 'solver_guidance.mapping.json')

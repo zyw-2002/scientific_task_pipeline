@@ -660,11 +660,32 @@ def prepare(package, spec, selected=None):
                 # Scalar resources are addressed by their file path. Normalize
                 # generated recipes that append the same basename to {output}
                 # (file.txt/file.txt); directory resources keep subpaths.
-                if item.get('content', {}).get('format') != 'directory':
-                    output_text = str(output.resolve())
+                scalar = item.get('content', {}).get('format') != 'directory'
+                output_text = str(output.resolve())
+                if scalar:
+                    # A scalar recipe may be authored for either ABI: some
+                    # scripts receive the complete file path, while others
+                    # receive a data directory and create basename beneath it.
+                    # Keep the declared file as the canonical identity and
+                    # reconcile the directory form only when the command
+                    # explicitly creates that child.
                     child = output_text.rstrip('/') + '/' + output.name
                     command = [value.replace(child, output_text) for value in command]
-                subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                try:
+                    subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                except subprocess.CalledProcessError:
+                    if not scalar or phase != 'command':
+                        raise
+                    parent_text = str(output.parent.resolve())
+                    fallback = [value.replace(output_text, parent_text) for value in command]
+                    if fallback == command:
+                        raise
+                    subprocess.run(fallback, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                    produced = output.parent / output.name
+                    if produced.exists() and produced != output:
+                        if output.exists() and output.is_dir():
+                            raise ValueError(f'scalar resource output is a directory: {output}')
+                        produced.replace(output)
             if item['availability'] == 'bundled':
                 execute('validate')
             elif not (item.get('sha256') or item.get('files_sha256')):
