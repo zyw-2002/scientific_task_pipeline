@@ -114,6 +114,13 @@ class Stage2ScopeAndSourceTests(unittest.TestCase):
             report = {'checks': [{'name': 'scientific_scoring_smoke', 'status': 'pass', 'artifacts': [{
                 'path': proof.relative_to(package).as_posix(), 'sha256': hashlib.sha256(proof.read_bytes()).hexdigest()}]}]}
             self.assertEqual(assessment_contract.check_evidence_errors(package, spec, report), [])
+            adapter = evaluation/'metric_adapter.py'
+            original_adapter = adapter.read_text()
+            adapter.write_text(original_adapter + '\n# changed after verified smoke run\n')
+            errors = assessment_contract.check_evidence_errors(package, spec, report)
+            self.assertIn('scoring smoke implementation changed after test: metric_adapter.py', errors)
+            self.assertIn('scoring smoke report is failed or stale; rerun current implementation/config', errors)
+            adapter.write_text(original_adapter)
             (fixtures/'correct.txt').write_text('0.5')
             self.assertIn('scoring smoke submission changed after test: correct',
                           assessment_contract.check_evidence_errors(package, spec, report))

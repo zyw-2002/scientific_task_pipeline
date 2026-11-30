@@ -392,7 +392,7 @@ def check_evidence_errors(package, spec, report):
                 p = package_path(package, binding['path'])
                 if not p.is_relative_to(Path(package) / 'common_task/evaluation/checks/evidence'):
                     raise ValueError('evidence must be kept in private checks/evidence')
-                if sha256_file(p) != binding['sha256']: raise ValueError('evidence hash mismatch')
+                if sha256_file(p) != binding['sha256']: raise ValueError('evidence hash mismatch: ' + binding['path'])
                 if p.suffix == '.json':
                     saved = json.loads(p.read_text())
                     if isinstance(saved, dict): structured_proofs.append(saved)
@@ -446,6 +446,20 @@ def check_evidence_errors(package, spec, report):
                         saved.get('protocol_sha256') != sha256_file(evaluation / 'protocol.json') or
                         saved.get('implementation_sha256') != implementation_hashes(evaluation)):
                     errors.append('scoring smoke report is failed or stale; rerun current implementation/config')
+                    recorded = saved.get('implementation_sha256')
+                    current = implementation_hashes(evaluation)
+                    if isinstance(recorded, dict):
+                        changed = sorted(k for k in recorded.keys() | current.keys()
+                                         if recorded.get(k) != current.get(k))
+                        if changed:
+                            errors.append('scoring smoke implementation changed after test: ' + ', '.join(changed[:20]))
+                    else:
+                        errors.append('scoring smoke implementation fingerprint is missing or malformed')
+                    if saved.get('config_sha256') != sha256_file(evaluation / 'scoring_smoke.json'):
+                        errors.append('scoring smoke configuration changed after test: scoring_smoke.json')
+                    if saved.get('protocol_sha256') != sha256_file(evaluation / 'protocol.json'):
+                        errors.append('scoring smoke protocol changed after test: protocol.json')
+
                 tested = saved.get('cases', [])
                 if not isinstance(tested, list) or any(not isinstance(c, dict) for c in tested):
                     errors.append('scoring smoke evidence has malformed cases')

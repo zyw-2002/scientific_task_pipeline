@@ -17,3 +17,22 @@ The candidate is commit `88bf308` on branch
 `iteration-010-evidence-interfaces`. Four Stage2 workers started at
 `2026-11-30 14:39:46 Asia/Shanghai`; serial Q/D and Stage3 follow automatically.
 Main promotion remains disabled pending comparable complete evidence.
+
+
+## Interim findings for the next candidate
+
+S009, S035 and S097 terminated blocked while other frozen-cohort tasks are
+still running. Their final diagnostics repeatedly identify stale scoring-smoke
+or calibration evidence. S035's final review additionally points to a preserved
+report digest mismatch. This is not a complete cohort result or a Stage3 trace.
+
+The next candidate preserves all rejection checks and the fixed Q/D/T rubric,
+but includes the changed implementation/config/protocol filenames in stale
+smoke feedback, changed calibration input names, and the exact failed report
+binding path. No report is automatically rehashed, accepted or rewritten.
+A real subprocess smoke regression checks that editing the adapter after a
+passing run remains rejected and names `metric_adapter.py` in the feedback.
+The full 75-test suite passed with two opt-in Docker tests skipped.
+
+The active iteration-015 workers use their original immutable code snapshot
+`88bf308`; these diagnostic changes apply only to later runs.

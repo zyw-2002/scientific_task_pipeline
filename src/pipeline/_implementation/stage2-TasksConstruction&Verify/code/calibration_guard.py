@@ -157,6 +157,15 @@ def evidence_errors(config_path, result):
     if result.get('status') != 'pass': errors.append('calibration report did not pass')
     if result.get('inputs_sha256') != input_hashes(config_path):
         errors.append('calibration evidence is stale or lacks input hashes; rerun current calibration')
+        recorded, current = result.get('inputs_sha256'), input_hashes(config_path)
+        if isinstance(recorded, dict):
+            changed = sorted(k for k in recorded.keys() | current.keys()
+                             if recorded.get(k) != current.get(k))
+            if changed:
+                errors.append('calibration inputs changed after test: ' + ', '.join(changed[:20]))
+        else:
+            errors.append('calibration input fingerprint is missing or malformed')
+
     runs = result.get('runs')
     ids = ['baseline', *[m['id'] for m in config['mutations']]]
     if (not isinstance(runs, list) or len(runs) != len(ids)
