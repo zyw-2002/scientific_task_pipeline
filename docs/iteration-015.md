@@ -36,3 +36,20 @@ The full 75-test suite passed with two opt-in Docker tests skipped.
 
 The active iteration-015 workers use their original immutable code snapshot
 `88bf308`; these diagnostic changes apply only to later runs.
+
+
+## Completed cohort
+
+The ten-task cohort completed real Stage2, serial external Q/D and the Stage3
+handoff. Q0 was **98.50** and D0 was **60.8125**, both with 10/10 Q/D
+coverage. Stage2 construction readiness was **0/10**, so no Solver trajectory
+was produced and T0 remains unknown. The dominant failures were missing or
+invalid formal preparation recipes, task-scope/evaluator mismatches, stale or
+incomplete calibration/scoring-smoke evidence, and missing source-backed paper
+comparison entries. These were retained as blocked evidence; no case was
+edited and main was not promoted.
+
+The separate full Stage1 downloader `full_stage1_depth4_20261130_r6` is still
+running under another account. Its run directory is currently unreadable from
+this workspace, so this pipeline does not count those bytes as available until
+complete manifests can be inspected and hash-bound.
