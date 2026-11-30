@@ -89,7 +89,10 @@ def preparation(source, spec, receipt, image, reference_overlay=None, *, solver_
             options['proxy_url'] = solver_proxy_url
         result = prepare_package(source, output, image=image, network=network, **options)
         if result.get('status') != 'pass':
-            raise ValueError(f'formal data preparation failed: {output / "preparation.json"}: {result.get("error")}')
+            diagnostic = result.get('diagnostic_log', {})
+            diagnostic_path = diagnostic.get('path') if isinstance(diagnostic, dict) else None
+            raise ValueError(f'formal data preparation failed: {output / "preparation.json"} '
+                             f'(diagnostic_log={diagnostic_path or output / "prepare.log"}): {result.get("error")}')
         path = Path(result['package'])
         inspect_formal(path, resources)
         if (result.get('source_package_sha256') != source_hash or package_fingerprint(source) != source_hash

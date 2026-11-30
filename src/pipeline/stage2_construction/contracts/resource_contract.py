@@ -151,6 +151,18 @@ def source_errors(package, spec, *, preparing=False, construction_only=False):
                         try: ast.parse(command[index])
                         except SyntaxError as exc:
                             errors.append(f'{rid}: prepare.{phase} Python syntax error at line {exc.lineno}: {exc.msg}')
+        # A scalar declaration denotes one file. Reject recipe shapes that
+        # unambiguously treat that file as a directory before Stage3.
+        if construction_only and not preparing and item.get('content', {}).get('format') != 'directory':
+            for phase in ('command', 'validate'):
+                command = prep.get(phase)
+                if argv(command):
+                    for index, token in enumerate(command):
+                        if isinstance(token, str) and ('{output}/' in token or '{output}\\' in token):
+                            errors.append(f'{rid}: prepare.{phase} treats scalar {{output}} as a directory')
+                        if (isinstance(token, str) and token in {'--data-dir', '--input-dir', '--output-dir'}
+                                and index + 1 < len(command) and command[index + 1] == '{output}'):
+                            errors.append(f'{rid}: prepare.{phase} passes scalar {{output}} to {token}; use {{output_dir}} for a directory')
         schema = item.get('content', {})
         if 'files_sha256' in item and (not isinstance(schema, dict) or schema.get('format') != 'directory'
                                        or not file_manifest_valid(item['files_sha256'])):

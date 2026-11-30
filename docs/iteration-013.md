@@ -62,3 +62,28 @@ runner hash and concurrency are saved in `iteration-013/recovery-plan.json`.
 S046 remains a source-unavailable member of the frozen ten. No iteration-013
 Q/D/T scores are available at launch. The supervisor will grade the cohort and
 run Stage3 on accepted packages; it does not promote main automatically.
+
+
+## Completed results
+
+The frozen cohort completed real Stage2 and serial Stage3 attempts. External
+Q/D scoring produced Q0 **95.7639** and D0 **60.5556** over 9 scoreable tasks;
+S046 remained null because its complete Stage1 source bundle was unavailable.
+The tenth-task denominator is preserved in the batch summaries. Stage2 readiness
+was 2/10 (S002, S094); the other available tasks were blocked or failed at the
+construction contract. Both ready packages entered real Stage3 preparation, but
+neither started Solver, so T0 is **unknown** and no trajectory score is assigned.
+
+The new preparation logs identify two distinct classes. S002's declared public
+archive returned HTTP 404, and S094's repository download completed but no
+longer contained the declared benchmark directories. These are external source
+failures, not evidence to substitute another dataset. The remaining Stage2
+failures include malformed resource contracts, missing resource recipes, and
+worker failure diagnostics.
+
+The next candidate adds a generic Stage2 gate for scalar resources: `{output}`
+may only denote the declared file, never `{output}/child` or a directory-only
+flag such as `--data-dir`. It also propagates the immutable preparation log path
+into the formal-resource error. This does not alter any case or relax scientific
+checks; it moves a deterministic interface error earlier and leaves genuine
+external resource failures explicit.
