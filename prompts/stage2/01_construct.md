@@ -169,3 +169,19 @@ commands that merely wait for Solver-produced weights before Solver starts;
 Solver outputs belong to deliverables, not required pre-run input resources.
 Failures are evidence for repair; do not replace the scientific data, reduce
 coverage, or silently rewrite failed recipes to use another source.
+
+
+Resource readiness gate before final PASS:
+1. Enumerate every required non-fixture source in `execution.json.data.sources`.
+2. For each deferred source, bind one public or operator-authorized origin,
+   exact package path, schema identity, `prepare.command`, and independent
+   `prepare.validate`; never invent a URL or declare a source ready because a
+   placeholder file exists.
+3. Run the package-local contract/preflight and read its report back. Repair
+   missing recipes, wrong output kinds, undeclared dependencies, malformed
+   resource estimates, and evaluator bindings before asking for review.
+4. Keep Solver-produced artifacts (weights, predictions, reports) in outputs;
+   they are not required input resources unless the task explicitly supplies
+   an independent pre-run checkpoint. If an indispensable external source is
+   genuinely unavailable, record `unavailable` with the attempted access and
+   completion condition; do not replace it with another dataset.
