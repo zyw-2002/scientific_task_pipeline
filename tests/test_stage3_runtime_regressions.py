@@ -11,6 +11,15 @@ from pipeline.stage3_execution.judge.completion import complete_review
 
 
 class Stage3RuntimeRegressionTests(unittest.TestCase):
+    def test_validity_judge_normalizes_openai_compatible_api_origin(self):
+        with implementation_paths(stage=3):
+            module = load_file(STAGE3_ROOT / 'code/validity_judge.py', '_test_validity_judge_endpoint', stage=3)
+        self.assertEqual(module.normalize_chat_endpoint('https://example.test/v1'),
+                         'https://example.test/v1/chat/completions')
+        self.assertEqual(module.normalize_chat_endpoint('https://example.test/v1/chat/completions'),
+                         'https://example.test/v1/chat/completions')
+
+
     def test_long_running_qwen_settings_reach_harbor(self):
         with implementation_paths(stage=3):
             core = load_file(STAGE3_ROOT / 'code/pipeline.py', '_test_stage3_runtime', stage=3)

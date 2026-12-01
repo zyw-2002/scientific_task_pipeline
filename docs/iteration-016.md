@@ -9,3 +9,21 @@ source bindings from the currently visible Stage1 results; the separate
 The candidate is commit `4cabc29` on branch `iteration-010-evidence-interfaces`.
 It uses four Stage2 constructors, serial external Q/D, and serial Stage3. Main
 promotion remains disabled until complete comparable Q/D/T evidence exists.
+
+
+## Stage3 diagnosis
+
+S090 failed before Solver because its formal data preparation received HTTP
+403 from the declared public source; the alternate source did not materialize a
+verified dataset. S039 and S011 are different: their Solver runs exported
+trajectories and scientific evaluator results, and their separate semantic
+process reviews produced `process-review.json`. The HTTP 404 came from the
+Stage3 `04_run_verify` validity Judge, not the T0 semantic process Judge.
+
+The workflow passed the OpenAI-compatible API origin ending in `/v1` directly
+to `validity_judge.request_text_verdict`, which POSTed to `/v1` instead of
+`/v1/chat/completions`. The same endpoint worked in `semantic_scoring.py`,
+which already normalized the path. The next candidate adds one shared-style
+normalizer to the validity Judge and a regression test. This fix is generic and
+preserves the current iteration-016 immutable evidence; it does not rewrite or
+regrade the old runs.

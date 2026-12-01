@@ -175,6 +175,12 @@ def _numbered_request(request: dict) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def normalize_chat_endpoint(endpoint: str) -> str:
+    """Accept an OpenAI-compatible API origin or its full chat route."""
+    value = endpoint.rstrip('/')
+    return value if value.endswith('/chat/completions') else value + '/chat/completions'
+
+
 def request_text_verdict(*, request: dict, prompt: str, endpoint: str,
                          model: str, api_key_env: str, timeout_sec: int = 300,
                          max_input_bytes: int = 8_000_000, temperature: float = 0,
@@ -188,6 +194,7 @@ def request_text_verdict(*, request: dict, prompt: str, endpoint: str,
     parsed = urlsplit(endpoint)
     if parsed.scheme not in {'https', 'http'} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError('judge endpoint must be an HTTP(S) chat-completions endpoint without credentials/query')
+    endpoint = normalize_chat_endpoint(endpoint)
     if timeout_sec <= 0 or max_input_bytes <= 0 or not 0 <= temperature <= 2 or (max_output_tokens is not None and max_output_tokens <= 0):
         raise ValueError('judge budgets/temperature are outside supported ranges')
     content = _numbered_request(request)
