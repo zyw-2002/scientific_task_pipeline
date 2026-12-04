@@ -39,3 +39,16 @@ trial startup failures without score exports, parser extensions being allowed,
 and acquisition/validation budgets.
 
 The candidate remains on the iteration branch; no main promotion is justified.
+
+
+## Frozen cohort launched
+
+Seed **20261209** selected **S037, S099, S091, S048, S054, S070, S095,
+S036, S082, S079** before checking readiness. All ten Stage1 source bundles
+were found and hash-bound. Historical preflight was 3 ready, 5 downloadable,
+2 partial; this is not current execution readiness. The launched snapshot is
+commit `6a3fa49`; initial supervisor PID 319797. Four Stage2 constructors run
+before serial preserved-rubric Q/D and serial Stage3. Proxy is explicitly
+`http://183.247.147.99:55416`. Evidence and source/selection hashes are saved
+under `runs/iterations/iteration-018`. All ten remain the denominator. No
+scores are available at launch and main is unchanged.
