@@ -1,6 +1,7 @@
 """Apply the user's online-search policy to editable task runtime and prose."""
 from __future__ import annotations
 import re
+import os
 from pathlib import Path
 
 POLICY = 'online_search'
@@ -146,6 +147,12 @@ def configure_compose(document, solver, policy, *, solver_only=False):
     else:
         raise ValueError('Solver Compose networks must be an array or object')
     networks[owned] = {'driver': 'bridge', 'internal': False}
+    for network in networks.values():
+        if isinstance(network, dict) and not network.get('external'):
+            labels = network.setdefault('labels', {})
+            if isinstance(labels, dict):
+                labels['scientific_task_pipeline.scope'] = 'scientific-task-pipeline-v1'
+                labels['scientific_task_pipeline.owner_uid'] = str(os.getuid())
     if solver_only:
         for name, helper in document['services'].items():
             if name == solver:

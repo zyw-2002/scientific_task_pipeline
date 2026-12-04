@@ -58,6 +58,60 @@ def file_manifest_valid(manifest):
                     for path, checksum in manifest.items()))
 
 
+def preparation_timeout(recipe, phase):
+    """Acquisition has a two-hour floor; validators retain their declared budget."""
+    declared = recipe['timeout_sec']
+    return max(7200, declared) if phase == 'command' else declared
+
+
+def recipe_argument_errors(package, command):
+    """Inspect literal local argparse declarations without importing task code.
+
+    Dynamic parsers, subcommands and parse_known_args deliberately remain
+    execution-time checks. Never guess their permitted flags or execute --help.
+    """
+    if not argv(command) or not re.fullmatch(r'python(?:[0-9]+(?:\.[0-9]+)*)?', Path(command[0]).name):
+        return []
+    if len(command) < 2 or not command[1].startswith('{package}/') or not command[1].endswith('.py'):
+        return []
+    relative_script = command[1][len('{package}/'):]
+    if not relative(relative_script): return ['preparation script must stay inside package']
+    path = Path(package) / relative_script
+    if path.is_symlink() or not path.resolve().is_relative_to(Path(package).resolve()) or not path.is_file():
+        return ['preparation script is missing or unsafe: ' + relative_script]
+    try: tree = ast.parse(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeError, SyntaxError) as exc: return ['cannot parse preparation script: ' + str(exc)]
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+    if any(n.func.attr in {'parse_known_args', 'add_subparsers', 'set_defaults'} for n in calls): return []
+    parsers = {n.targets[0].id for n in ast.walk(tree)
+               if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+               and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
+               and isinstance(n.value.func.value, ast.Name) and n.value.func.value.id == 'argparse'
+               and n.value.func.attr == 'ArgumentParser'
+               and all(k.arg in {'description', 'epilog', 'prog', 'formatter_class', 'allow_abbrev', 'add_help'} for k in n.value.keywords)}
+    if len(parsers) != 1: return []
+    parser = next(iter(parsers))
+    if not any(n.func.attr == 'parse_args' and isinstance(n.func.value, ast.Name) and n.func.value.id == parser for n in calls): return []
+    # An imported or dynamic extension may register more options. Decline to
+    # reject flags when the parser escapes into other calls or aliases.
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and any(isinstance(a, ast.Name) and a.id == parser for a in n.args): return []
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and n.value.id == parser: return []
+    flags = {'--help', '-h'}
+    for n in calls:
+        if n.func.attr != 'add_argument': continue
+        if not isinstance(n.func.value, ast.Name) or n.func.value.id != parser: return []
+        if any(not isinstance(a, ast.Constant) or not isinstance(a.value, str) for a in n.args): return []
+        flags.update(a.value for a in n.args if a.value.startswith('-'))
+    unknown = []
+    for token in command[2:]:
+        if token == '--': break
+        if token.startswith('--'):
+            flag = token.split('=', 1)[0]
+            if flag not in flags and not any(f.startswith(flag) for f in flags): unknown.append(flag)
+    return ['unsupported argument ' + f + ' for ' + relative_script for f in sorted(set(unknown))]
+
+
 def source_errors(package, spec, *, preparing=False, construction_only=False):
     """Check recipes and identities, without requiring deferred resources now."""
     errors, seen, locations = [], set(), set()
@@ -137,6 +191,8 @@ def source_errors(package, spec, *, preparing=False, construction_only=False):
                 errors.append(f'{rid}: explain access/download/preprovided prerequisites')
             if type(prep.get('timeout_sec')) is not int or prep.get('timeout_sec', 0) <= 0:
                 errors.append(f'{rid}: preparation needs a positive timeout_sec')
+        for phase in ('command', 'validate'):
+            errors.extend(f'{rid}: prepare.{phase}: ' + e for e in recipe_argument_errors(package, prep.get(phase)))
         # Syntax checking does not download, import, or execute scientific code.
         # Invalid Python snippets are repairable construction defects even when
         # formal resources themselves remain deferred to Stage3.
@@ -692,7 +748,7 @@ def prepare(package, spec, selected=None):
                     output_text = str(output.resolve())
                     child = output_text.rstrip('/') + '/' + output.name
                     command = [value.replace(child, output_text) for value in command]
-                subprocess.run(command, cwd=package, check=True, timeout=recipe['timeout_sec'])
+                subprocess.run(command, cwd=package, check=True, timeout=preparation_timeout(recipe, phase))
             if item['availability'] == 'bundled':
                 execute('validate')
             elif not (item.get('sha256') or item.get('files_sha256')):

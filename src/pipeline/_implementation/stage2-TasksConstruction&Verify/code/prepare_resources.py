@@ -15,7 +15,7 @@ import subprocess
 import uuid
 
 from contract import atomic_write_json, package_fingerprint, package_manifest, package_path, sha256_file, package_layout
-from resource_contract import check_available, source_errors, verify_content
+from resource_contract import check_available, source_errors, verify_content, preparation_timeout
 
 
 def shared_mounts(spec, package, output):
@@ -79,18 +79,24 @@ def shared_mounts(spec, package, output):
     return [(alias, source, target) for alias, (source, target) in mounts.items()]
 
 
-def prepare_package(package, output, *, image, network='none', timeout=3600,
+def prepare_package(package, output, *, image, network='none', timeout=None,
                     docker='docker', runner=subprocess.run, reference_overlay=None, proxy_url=None):
     package, output = Path(package).resolve(), Path(output).resolve()
     if output.exists() or output.is_relative_to(package) or package.is_relative_to(output):
         raise ValueError('output must be a new directory separate from the input package')
-    if not image or network not in {'none', 'bridge'} or timeout <= 0:
+    if not image or network not in {'none', 'bridge'} or (timeout is not None and timeout <= 0):
         raise ValueError('provide an image, positive timeout and network none/bridge')
     spec = json.loads((package / 'execution.json').read_text())
     if spec.get('assessment_contract_version') != 1:
         raise ValueError('prepare-data requires assessment_contract_version=1')
     errors = source_errors(package, spec, preparing=True)
     if errors: raise ValueError('; '.join(errors))
+    if timeout is None:
+        # Include both acquisition and validation for all declared resources;
+        # the old outer 3600-second limit cut off longer valid recipes.
+        timeout = 300 + sum(preparation_timeout(s['prepare'], phase)
+                            for s in spec['data']['sources'] if s.get('prepare')
+                            for phase in ('command', 'validate'))
     transport = None
     if network == 'bridge':
         from worker_runtime import ENV_NAMES, network_for_policy
@@ -152,7 +158,7 @@ def prepare_package(package, output, *, image, network='none', timeout=3600,
                '/pipeline/resource_contract.py', '--package', '/prepared', '--prepare',
                '--receipt', '/preparation/resources.json'])
     receipt = {'status': 'fail', 'source_package_sha256': package_fingerprint(package),
-               'image': image, 'network': network, 'package': str(prepared),
+               'image': image, 'network': network, 'package': str(prepared), 'timeout_sec': timeout,
                'preparation_paths': {'package': '/prepared', 'public': '/task/problem',
                                      'private_evaluation': '/task/evaluation', 'DATA_DIR': '/task/problem/data'},
                'network_transport': transport.report if transport is not None else None,
@@ -187,6 +193,7 @@ def prepare_package(package, output, *, image, network='none', timeout=3600,
                        changed_resources=sorted(changed), resources=rows, resources_sha256=sha256_file(proof_path))
     except Exception as exc:
         receipt['error'] = str(exc)
+        receipt['failure_kind'] = 'preparation_timeout' if isinstance(exc, subprocess.TimeoutExpired) else 'preparation_failed'
         log_path = output / 'prepare.log'
         if log_path.is_file():
             receipt['diagnostic_log'] = {'path': str(log_path), 'sha256': sha256_file(log_path)}
@@ -208,7 +215,7 @@ def main():
     parser.add_argument('--image', required=True, help='Already built image with preparation dependencies')
     parser.add_argument('--network', choices=['none', 'bridge'], default='none')
     parser.add_argument('--proxy-url', help='HTTP(S) download proxy for bridge network preparation')
-    parser.add_argument('--timeout', type=int, default=3600)
+    parser.add_argument('--timeout', type=int, default=None, help='Explicit container deadline; default covers all acquisition and validation budgets')
     parser.add_argument('--docker', default='docker')
     args = parser.parse_args()
     result = prepare_package(args.package, args.output, image=args.image,

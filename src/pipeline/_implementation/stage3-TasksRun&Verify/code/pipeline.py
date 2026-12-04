@@ -467,6 +467,11 @@ def run_variant(*, pair: Path, variant: str, output: Path, model: str = '',
         with events_path.open('a', encoding='utf-8') as stream:
             stream.write(json.dumps({'timestamp': now(), 'event': kind, **fields}, ensure_ascii=False) + '\n')
     event('RUN_STARTED', model=model, agent=agent)
+    if command is None:
+        from pipeline.stage3_execution.runtime.docker_resources import inspect_resources
+        record['docker_resource_preflight'] = inspect_resources(cleanup=True)
+        write_json(output / 'docker_resource_preflight.json', record['docker_resource_preflight'])
+
     try:
         if controller is not None:
             controller.start()
@@ -496,6 +501,12 @@ def run_variant(*, pair: Path, variant: str, output: Path, model: str = '',
         if record['status'] == 'network_preflight_failed':
             write_json(output / 'run_manifest.json', record)
     record['execution_status'] = 'completed' if record.get('returncode') == 0 else 'failed'
+    if command is None:
+        from pipeline.stage3_execution.runtime.outcome import job_outcome
+        record.update(job_outcome(jobs / (spec['task_id'] + '--' + variant)))
+        if record['execution_status'] == 'failed':
+            record['status'] = 'solver_execution_failed'
+
     try:
         if package_fingerprint(package) != record['effective_package_sha256'] or package_fingerprint(immutable_package) != record['package_sha256']:
             record.update(status='task_contract_error', failure='solver adapter modified immutable task package')
@@ -522,6 +533,11 @@ def run_variant(*, pair: Path, variant: str, output: Path, model: str = '',
         except (OSError, ValueError, KeyError) as error:
             record['evidence_issue'] = str(error)
     record['finished_at'] = now()
+    if command is None:
+        from pipeline.stage3_execution.runtime.docker_resources import SCOPE, inspect_resources
+        write_json(output / 'network-cleanup-ready.json',
+                   {'scope': SCOPE, 'finished_at': record['finished_at']})
+        record['docker_resource_cleanup'] = inspect_resources(cleanup=True, minimum_age_sec=0)
     write_json(output / 'run_manifest.json', record)
     return record
 
