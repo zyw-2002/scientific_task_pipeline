@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 STAGE2_CODE = HERE.parents[1] / "stage2-TasksConstruction&Verify" / "code"
 sys.path.insert(0, str(STAGE2_CODE))
 from source_intake import prepare_sources  # noqa: E402
+from worker_runtime import file_sha256, snapshot  # noqa: E402
 
 
 def _read_jsonl(path: Path) -> tuple[list[dict[str, Any]], str]:
@@ -182,7 +183,9 @@ def prepare_inventory(*, papers: Path, resources: Path, output: Path,
                       "source_resources": source_resources})
     records_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in record_rows))
     download_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in download_rows))
-    manifest = {"schema_version": "pipeline-inventory-stage1-handoff-v1", "status": "preparing",
+    manifest = {"schema_version": "pipeline-stage1-handoff-v1", "status": "preparing",
+                "records": {"path": str(records_path.resolve()), "sha256": file_sha256(records_path)},
+                "downloads": {"path": str(download_path.resolve()), "sha256": file_sha256(download_path)},
                 "inventory": {"papers": str(papers.resolve()), "papers_sha256": paper_hash,
                               "resources": str(resources.resolve()), "resources_sha256": resource_hash,
                               "ordinary": str(ordinary.resolve()) if ordinary else None,
@@ -213,15 +216,34 @@ def prepare_inventory(*, papers: Path, resources: Path, output: Path,
             manifest_path.write_text(json.dumps(prepared, ensure_ascii=False, indent=2) + "\n")
             manifest_path.chmod(0o444)
             paths = directory / "paths.json"
+            worker_config = directory / "worker_config.json"
             destination = output / "stage2" / _safe(item["canonical_id"])
             paths.parent.mkdir(parents=True, exist_ok=True)
             paths.write_text(json.dumps({"source_bundle": str(sources), "output_dir": str(destination)}, indent=2) + "\n")
+            worker_config.write_text("{}\n")
+            pending = [r for r in item["source_resources"]
+                       if r.get("base_status") not in {"downloaded_or_local", "file_reconciled"}]
             manifest["items"].append({"canonical_id": item["canonical_id"], "sources": str(sources),
-                                      "paths_file": str(paths), "inventory_state": item["paper_state"],
+                                      "paths_file": str(paths), "worker_config": str(worker_config),
+                                      "input_files": snapshot(directory),
+                                      "inventory_state": item["paper_state"],
                                       "resource_count": item["resource_count"],
                                       "discovered_file_count": item["discovered_file_count"],
-                                      "stage2_eligible": True, "run_ready": False})
+                                      "material_summary": prepared["summary"],
+                                      "pending_resources": [{"resource_id": r.get("resource_id"),
+                                                              "status": r.get("base_status"),
+                                                              "kind": r.get("kind")}
+                                                             for r in pending],
+                                      "multimodal": {"status": "not_requested"},
+                                      "stage2_eligible": True, "run_ready": False,
+                                      "stage2_command": [sys.executable,
+                                          str(STAGE2_CODE / "pipeline.py"), "run", "--paths", str(paths),
+                                          "--task-id", _safe(item["canonical_id"]), "--worker-config",
+                                          str(worker_config), "--construction-only"]})
             (output / "inventory_handoff_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        queue = output / "stage2_queue.jsonl"
+        queue.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in manifest["items"]))
+        manifest["queue"] = {"path": str(queue), "sha256": file_sha256(queue)}
     finally:
         # Keep source indexes for reproducibility; they are not Solver input.
         pass
